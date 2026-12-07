@@ -1,0 +1,118 @@
+{
+  "dataset": "10 authored synthetic queries; not held-out",
+  "metrics": {
+    "tfidf_trigram": {
+      "hit_at_1": 1.0,
+      "hit_at_3": 1.0
+    },
+    "exact_words": {
+      "hit_at_1": 0.7,
+      "hit_at_3": 0.7
+    }
+  },
+  "rows": [
+    {
+      "query": "потеря связи",
+      "expected": "D2",
+      "tfidf_trigram": [
+        "D2",
+        "D5"
+      ],
+      "exact_words": [
+        "D2",
+        "D5"
+      ]
+    },
+    {
+      "query": "компоненты системы журнал рейсов",
+      "expected": "D2",
+      "tfidf_trigram": [
+        "D2"
+      ],
+      "exact_words": [
+        "D2"
+      ]
+    },
+    {
+      "query": "стоимость трудозатраты",
+      "expected": "D4",
+      "tfidf_trigram": [
+        "D4"
+      ],
+      "exact_words": []
+    },
+    {
+      "query": "назёмное сравнение 120 минут",
+      "expected": "D4",
+      "tfidf_trigram": [
+        "D4",
+        "D2"
+      ],
+      "exact_words": [
+        "D4"
+      ]
+    },
+    {
+      "query": "грузоподъёмность 5 кг",
+      "expected": "D3",
+      "tfidf_trigram": [
+        "D3"
+      ],
+      "exact_words": [
+        "D3"
+      ]
+    },
+    {
+      "query": "демонстрация допустимого маршрута",
+      "expected": "D3",
+      "tfidf_trigram": [
+        "D3",
+        "D4"
+      ],
+      "exact_words": []
+    },
+    {
+      "query": "диспетчер заявки",
+      "expected": "D1",
+      "tfidf_trigram": [
+        "D1"
+      ],
+      "exact_words": [
+        "D1"
+      ]
+    },
+    {
+      "query": "количественный спрос",
+      "expected": "D1",
+      "tfidf_trigram": [
+        "D1",
+        "D3"
+      ],
+      "exact_words": []
+    },
+    {
+      "query": "обледенение и ветер",
+      "expected": "D5",
+      "tfidf_trigram": [
+        "D5",
+        "D2"
+      ],
+      "exact_words": [
+        "D5",
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "query": "критерии остановки пилота",
+      "expected": "D5",
+      "tfidf_trigram": [
+        "D5",
+        "D1"
+      ],
+      "exact_words": [
+        "D5"
+      ]
+    }
+  ]
+}
