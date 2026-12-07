@@ -1,12 +1,53 @@
-const $ = id => document.getElementById(id);
-let project, report, history = [], busy = false, live = false;
-const labels = {confirmed:'Есть',partial:'Частично',missing:'Нет'};
-function el(tag, text='', cls='') {const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;}
-async function api(url, data){const r=await fetch(url,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const v=await r.json();if(!r.ok)throw Error(typeof v.detail==='string'?v.detail:JSON.stringify(v.detail));return v;}
-function showMessage(role,text){const m=el('div','','message '+role);m.append(el('span',role==='user'?'ВЫ':'ДОПУСК','who'),el('div',text));$('chat').append(m);$('chat').scrollTop=$('chat').scrollHeight;}
-function showTrace(trace){$('trace').replaceChildren();if(!trace.length)$('trace').append(el('div','Нет вызовов инструментов.','empty'));trace.forEach((t,i)=>{const d=el('details','','traceItem');d.append(el('summary',String(i+1).padStart(2,'0')+' / '+t.tool),el('pre',JSON.stringify({arguments:t.args,result:t.result},null,2)));$('trace').append(d);});}
-function render(){const opened=new Set([...document.querySelectorAll('.criterion[open]')].map(e=>e.dataset.id));$('caseTitle').textContent=project.title;$('caseDescription').textContent=project.description||'';$('score').textContent=report.score;$('maxScore').textContent='/ '+report.maximum;const pct=report.score/report.maximum*100;$('ring').style.background=`conic-gradient(var(--accent) ${pct}%,var(--line) ${pct}%)`;$('docsCount').textContent=project.documents.length+' ИСТ.';$('criteria').replaceChildren();report.rows.forEach(c=>{const d=el('details','','criterion');d.dataset.id=c.id;d.open=opened.has(c.id);const s=el('summary');s.append(el('span',c.name),el('span',c.score+'/'+c.points,'muted'));const b=el('div','','bar'),i=el('i');i.style.width=c.score/c.points*100+'%';b.append(i);d.append(s,b);c.checks.forEach(x=>{const row=el('div','','check'),status=el('select','','state '+x.state);for(const [v,l] of Object.entries(labels)){const o=el('option',l);o.value=v;o.selected=v===x.state;status.append(o);}status.setAttribute('aria-label',x.text);status.onchange=async()=>{if(busy){status.value=x.state;return;}const target=project.criteria.find(y=>y.id===c.id).checks.find(y=>y.id===x.id);const old={...target};let source=target.source;if(status.value!=='missing'){source=prompt('ID документа, подтверждающего статус:',source||'');if(!source){status.value=old.state;return;}}target.state=status.value;target.source=source||'';try{report=await api('/api/audit',project);render();}catch(e){Object.assign(target,old);status.value=old.state;alert(e.message);}};row.append(el('span',x.text+(x.source?' ['+x.source+']':'')),status);d.append(row);});$('criteria').append(d);});$('docs').replaceChildren();project.documents.forEach(d=>{const item=el('details','','doc');item.append(el('summary',d.id+' / '+d.title),el('p',d.text));$('docs').append(item);});$('gaps').replaceChildren();report.gaps.slice(0,6).forEach(g=>{const row=el('div','','gap');row.append(el('span',g.check),el('strong','+'+g.priority.toFixed(2)));$('gaps').append(row);});}
-async function load(){const v=await api('/api/case');project=v.case;report=v.audit;live=v.live;$('mode').options[1].disabled=!live;render();clearChat();}
-function clearChat(){history=[];$('chat').replaceChildren();showTrace([]);showMessage('assistant','Привет! Я помогу подготовиться к защите. Слева — проверяемые критерии, справа — результаты инструментов. Начните с аудита или задайте вопрос по материалам.');}
-async function send(q){if(busy||!q.trim())return;busy=true;$('send').disabled=true;$('question').value='';showMessage('user',q);try{const v=await api('/api/chat',{question:q,case:project,history:history.slice(-12),mode:$('mode').value});showMessage('assistant',v.answer);showTrace(v.trace);history.push({role:'user',content:q},{role:'assistant',content:v.answer});}catch(e){showMessage('assistant','Ошибка: '+e.message);}finally{busy=false;$('send').disabled=false;}}
-$('form').onsubmit=e=>{e.preventDefault();send($('question').value);};document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>send(b.dataset.q));$('mode').onchange=()=>{$('modeLabel').textContent=$('mode').value==='live'?'LIVE · LLM':'DEMO · без LLM';clearChat();};$('importBtn').onclick=()=>$('file').click();$('file').onchange=async()=>{if(busy)return;try{const file=$('file').files[0];if(!file)return;if(file.size>1000000)throw Error('Файл больше 1 МБ');const c=JSON.parse(await file.text());const r=await api('/api/audit',c);project=c;report=r;render();clearChat();}catch(e){alert(e.message);}finally{$('file').value='';}};$('resetBtn').onclick=()=>{if(!busy)load().catch(e=>alert(e.message));};$('exportBtn').onclick=()=>{if(!project)return;const data={project,readiness:report,conversation:history,mode:$('mode').value,notice:'Самооценка, не официальная оценка'};const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='defense-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};load().catch(e=>showMessage('assistant','Не удалось загрузить проект: '+e.message));
+import os
+from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from core import ROOT, sample, validate_case, audit
+from agent import run_demo, run_live
+
+app = FastAPI(title="Допуск")
+
+
+class Chat(BaseModel):
+    question: str = Field(min_length=1,max_length=3000)
+    case: dict
+    history: list[dict] = Field(default_factory=list,max_length=12)
+    mode: str = "demo"
+
+
+@app.get("/api/case")
+def get_case():
+    case = sample()
+    return {"case":case,"audit":audit(case),"live":bool(os.getenv("OPENAI_API_KEY"))}
+
+
+@app.post("/api/audit")
+def get_audit(case:dict):
+    try:
+        return audit(validate_case(case))
+    except ValueError as e:
+        raise HTTPException(422,str(e)) from e
+
+
+@app.post("/api/chat")
+def chat(req:Chat):
+    try:
+        case = validate_case(req.case)
+        history = [{"role":x["role"],"content":x["content"][:3000]} for x in req.history if x.get("role") in {"user","assistant"} and isinstance(x.get("content"),str)]
+        if req.mode not in {"live","demo"}:
+            raise ValueError("Неизвестный режим")
+    except ValueError as e:
+        raise HTTPException(422,str(e)) from e
+    if req.mode == "live":
+        if not os.getenv("OPENAI_API_KEY"):
+            raise HTTPException(400,"Укажите OPENAI_API_KEY на сервере")
+        try:
+            result = run_live(case,req.question,history)
+        except Exception as e:
+            raise HTTPException(502,f"Запуск модели не завершён: {type(e).__name__}. Проверьте зависимости, сеть и настройки API.") from e
+    else:
+        result = run_demo(case,req.question)
+    return {"answer":result["answer"],"trace":result["trace"],"rounds":result["rounds"],"mode":req.mode}
+
+
+app.mount("/",StaticFiles(directory=ROOT / "static",html=True),name="static")
